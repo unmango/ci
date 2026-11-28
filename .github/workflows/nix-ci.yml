@@ -19,7 +19,7 @@ on:
         description: Push what hosted jobs build to Cachix, on pushes to main only.
         type: boolean
         default: true
-      cachix-name:
+      cachix-cache:
         description: The Cachix cache hosted jobs read and push to.
         type: string
         default: unstoppablemango
@@ -46,7 +46,7 @@ jobs:
       - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
         with:
           github_access_token: ${{ github.token }}
-          cachix_name: ${{ inputs.cachix-name }}
+          cachix_name: ${{ inputs.cachix-cache }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
 
@@ -62,7 +62,7 @@ jobs:
       - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
         with:
           github_access_token: ${{ github.token }}
-          cachix_name: ${{ inputs.cachix-name }}
+          cachix_name: ${{ inputs.cachix-cache }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
 
@@ -79,7 +79,7 @@ jobs:
       - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
         with:
           github_access_token: ${{ github.token }}
-          cachix_name: ${{ inputs.cachix-name }}
+          cachix_name: ${{ inputs.cachix-cache }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
 

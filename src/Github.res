@@ -5,7 +5,21 @@ module Core = {
   @module("@actions/core") external input: (string, inputOptions) => string = "getInput"
   @module("@actions/core") external info: string => unit = "info"
   @module("@actions/core") external setOutput: (string, string) => unit = "setOutput"
+  @module("@actions/core") external warning: string => unit = "warning"
   @module("@actions/core") external setFailed: string => unit = "setFailed"
+
+  type summary
+  @module("@actions/core") @val external summary: summary = "summary"
+  @send external addRaw: (summary, string) => summary = "addRaw"
+  @send external write: summary => promise<summary> = "write"
+}
+
+module Exec = {
+  type options = {ignoreReturnCode?: bool, silent?: bool, env?: dict<string>}
+  type output = {exitCode: int, stdout: string, stderr: string}
+  @module("@actions/exec") external run: (string, array<string>) => promise<int> = "exec"
+  @module("@actions/exec")
+  external output: (string, array<string>, options) => promise<output> = "getExecOutput"
 }
 
 type response<'a> = {data: 'a}
@@ -25,6 +39,8 @@ type headRepo = {@as("full_name") fullName: string}
 type head = {ref: string, sha: string, repo: Nullable.t<headRepo>}
 type pullRequest = {
   number: int,
+  @as("node_id") nodeId: string,
+  title: string,
   body: Nullable.t<string>,
   labels: array<label>,
   head: head,
@@ -62,17 +78,47 @@ type updatePull = {
   owner: string,
   repo: string,
   @as("pull_number") pullNumber: int,
-  body: string,
+  body?: string,
+  title?: string,
 }
+
+type createPull = {...repo, title: string, head: string, base: string, body: string}
+type removeLabel = {owner: string, repo: string, @as("issue_number") issueNumber: int, name: string}
+
+type issue = {
+  number: int,
+  @as("node_id") nodeId: string,
+  title: string,
+  @as("pull_request") pullRequest?: JSON.t,
+}
+type listIssues = {owner: string, repo: string, state: string, @as("per_page") perPage: int}
+type updateIssue = {owner: string, repo: string, @as("issue_number") issueNumber: int, body: string}
+type createIssue = {owner: string, repo: string, title: string, body: string}
+
+type createRef = {owner: string, repo: string, ref: string, sha: string}
+type updateRef = {owner: string, repo: string, ref: string, sha: string, force: bool}
+type deleteRef = {owner: string, repo: string, ref: string}
 
 type repos = {listCommits: listCommits => promise<response<array<commit>>>}
 type checks = {listForRef: listCheckRuns => promise<response<checkRuns>>}
 type pulls = {
   list: listPulls => promise<response<array<pullRequest>>>,
   update: updatePull => promise<response<unknown>>,
+  create: createPull => promise<response<pullRequest>>,
 }
-type issues = {addLabels: addLabels => promise<response<unknown>>}
-type rest = {repos: repos, checks: checks, pulls: pulls, issues: issues}
+type issues = {
+  addLabels: addLabels => promise<response<unknown>>,
+  removeLabel: removeLabel => promise<response<unknown>>,
+  listForRepo: listIssues => promise<response<array<issue>>>,
+  update: updateIssue => promise<response<unknown>>,
+  create: createIssue => promise<response<issue>>,
+}
+type git = {
+  createRef: createRef => promise<response<unknown>>,
+  updateRef: updateRef => promise<response<unknown>>,
+  deleteRef: deleteRef => promise<response<unknown>>,
+}
+type rest = {repos: repos, checks: checks, pulls: pulls, issues: issues, git: git}
 
 type t = {rest: rest}
 type options = {auth: string, baseUrl?: string}
@@ -183,23 +229,29 @@ type createCommitVariables = {input: createCommitInput}
 type committed = {oid: string}
 type createdCommit = {commit: committed}
 type createCommitResult = {createCommitOnBranch: createdCommit}
-@send
-external graphql: (t, string, createCommitVariables) => promise<createCommitResult> = "graphql"
+@send external graphql: (t, string, 'variables) => promise<'result> = "graphql"
+@get external status: JsExn.t => Nullable.t<int> = "status"
 
 let createCommit = `
 mutation($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid } }
 }`
 
-// Signed by GitHub, and only if the branch still points at expectedHeadOid.
 // Reads the index's blobs, never the work tree.
-let push = async (t, ~repo, ~branch, ~expectedHeadOid, ~message) =>
-  switch Git.stagedDiff(expectedHeadOid)
+let prepare = (~repo, ~branch, ~expectedHeadOid, ~message) =>
+  Git.stagedDiff(expectedHeadOid)
   ->fileChanges
-  ->stage(~repo, ~branch, ~expectedHeadOid, ~message, ~contents=Git.blobBase64, _) {
+  ->stage(~repo, ~branch, ~expectedHeadOid, ~message, ~contents=Git.blobBase64, _)
+
+// Signed by GitHub, and only if the branch still points at expectedHeadOid.
+let commit = async (t, input) => {
+  let {createCommitOnBranch: {commit: {oid}}} = await t->graphql(createCommit, {input: input})
+  oid
+}
+
+let push = async (t, ~repo, ~branch, ~expectedHeadOid, ~message) =>
+  switch prepare(~repo, ~branch, ~expectedHeadOid, ~message) {
   | Refused(paths) => Refused(paths)
   | Unchanged => Unchanged
-  | Commit(input) =>
-    let {createCommitOnBranch: {commit: {oid}}} = await t->graphql(createCommit, {input: input})
-    Commit(oid)
+  | Commit(input) => Commit(await t->commit(input))
   }

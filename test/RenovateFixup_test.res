@@ -15,6 +15,8 @@ let run = (conclusion): Github.checkRun => {
 
 let pr = (n, sha): Github.pullRequest => {
   number: n,
+  nodeId: "",
+  title: "",
   body: Null,
   labels: [],
   head: {ref: "renovate/x", sha, repo: Null},

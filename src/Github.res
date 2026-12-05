@@ -26,6 +26,20 @@ type response<'a> = {data: 'a}
 
 type commit = {sha: string}
 
+type creator = {login: string, @as("type") kind: string}
+type status = {
+  id: float,
+  context: string,
+  state: string,
+  @as("created_at") createdAt: string,
+  @as("target_url") targetUrl: Nullable.t<string>,
+  creator: Nullable.t<creator>,
+}
+type listStatuses = {owner: string, repo: string, ref: string, @as("per_page") perPage: int}
+
+type app = {id: int, slug: string}
+type getApp = {@as("app_slug") appSlug: string}
+
 type checkRun = {
   // Check run ids are past 2^31.
   id: float,
@@ -99,7 +113,11 @@ type createRef = {owner: string, repo: string, ref: string, sha: string}
 type updateRef = {owner: string, repo: string, ref: string, sha: string, force: bool}
 type deleteRef = {owner: string, repo: string, ref: string}
 
-type repos = {listCommits: listCommits => promise<response<array<commit>>>}
+type repos = {
+  listCommits: listCommits => promise<response<array<commit>>>,
+  listCommitStatusesForRef: listStatuses => promise<response<array<status>>>,
+}
+type apps = {getBySlug: getApp => promise<response<app>>}
 type checks = {listForRef: listCheckRuns => promise<response<checkRuns>>}
 type pulls = {
   list: listPulls => promise<response<array<pullRequest>>>,
@@ -118,7 +136,7 @@ type git = {
   updateRef: updateRef => promise<response<unknown>>,
   deleteRef: deleteRef => promise<response<unknown>>,
 }
-type rest = {repos: repos, checks: checks, pulls: pulls, issues: issues, git: git}
+type rest = {repos: repos, apps: apps, checks: checks, pulls: pulls, issues: issues, git: git}
 
 type t = {rest: rest}
 type options = {auth: string, baseUrl?: string}

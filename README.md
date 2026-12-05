@@ -53,7 +53,7 @@ The calling job grants every permission a job in the workflow asks for, or the r
 | `linux` | `false` | `nix flake check` on a hosted x86_64 runner instead of waiting for Hercules; for private repos and repos Hercules doesn't build |
 | `cachix-push` | `true` | Push hosted builds to `cachix-cache`, on pushes to `main` only |
 | `cachix-cache` | `unstoppablemango` | The Cachix cache hosted jobs read and push to |
-| `hercules-timeout-minutes` | `345` | How long `gate` waits for Hercules; under 360, where the hosted job stops |
+| `hercules-timeout-minutes` | `60` | How long `gate` waits for Hercules before failing; under 360, where the hosted job stops |
 
 Every hosted job reads Cachix; only a push to `main` gets the token.
 

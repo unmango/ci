@@ -24,9 +24,9 @@ on:
         type: string
         default: unstoppablemango
       hercules-timeout-minutes:
-        description: How long the gate waits for Hercules; keep under the job's 360.
+        description: How long the gate waits for Hercules before failing; keep under the job's 360.
         type: number
-        default: 345
+        default: 60
     secrets:
       CACHIX_AUTH_TOKEN:
         required: false

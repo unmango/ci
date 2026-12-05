@@ -93,6 +93,9 @@ let issue = (~pullRequest=?, ~title="Package update failures", n): Github.issue 
   number: n,
   nodeId: `I${n->Int.toString}`,
   title,
+  body: Null,
+  labels: [],
+  htmlUrl: "",
   ?pullRequest,
 }
 

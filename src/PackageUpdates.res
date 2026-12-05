@@ -146,8 +146,6 @@ mutation($id: ID!) {
   enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId }
 }`
 
-let pinIssue = `mutation($id: ID!) { pinIssue(input: { issueId: $id }) { issue { id } } }`
-
 let message = e => e->JsExn.message->Option.getOr("failed")
 
 // So update/<name> never points at base and its PR never shows an empty diff.
@@ -247,11 +245,7 @@ let report = async (octokit: Github.t, {owner, repo}: Github.repo, ~body, ~any) 
   | Leave => ()
   | Create =>
     let {data} = await issues.create({owner, repo, title: issueTitle, body})
-    try {
-      let _: unknown = await octokit->Github.graphql(pinIssue, {"id": data.nodeId})
-    } catch {
-    | JsExn(e) => Github.Core.warning(`could not pin #${data.number->Int.toString}: ${message(e)}`)
-    }
+    await octokit->Github.pin(~number=data.number, ~nodeId=data.nodeId)
   }
 }
 

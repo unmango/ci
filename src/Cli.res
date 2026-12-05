@@ -15,8 +15,12 @@ let parse = (subcommands, argv) =>
   | None => Missing
   | Some("-h" | "--help" | "help") => Help
   | Some(name) =>
-    switch subcommands->Array.find(s => s.name == name) {
-    | Some(s) => Run(s, argv->Array.slice(~start=1))
+    let words = s => s.name->String.split(" ")
+    let matches = s => words(s)->Array.everyWithIndex((w, i) => argv[i] == Some(w))
+    // The longest wins, so `health aggregate` isn't `health` given an argument.
+    let longest = (a, b) => Int.compare(words(b)->Array.length, words(a)->Array.length)
+    switch subcommands->Array.filter(matches)->Array.toSorted(longest)->Array.get(0) {
+    | Some(s) => Run(s, argv->Array.slice(~start=words(s)->Array.length))
     | None => Unknown(name)
     }
   }

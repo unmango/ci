@@ -1,0 +1,44 @@
+name: Nix CI health
+description: Keep the pinned "Nix CI health" issue listing every public repo's ci-health issue, and page through ntfy for a main red past a day.
+
+inputs:
+  token:
+    description: Token with issues:write on the repository; the search reads only public issues.
+    default: ${{ github.token }}
+  repository:
+    description: owner/repo holding the aggregated issue.
+    default: ${{ github.repository }}
+  run-url:
+    description: Link to this run, written into the issue.
+    default: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  digest:
+    description: Also comment the weekly digest.
+    default: "false"
+  page:
+    description: Page for red streaks in their paging hour.
+    default: "true"
+  ntfy-url:
+    description: ntfy server.
+    default: https://ntfy.sh
+  ntfy-topic:
+    description: ntfy topic to page; without one, a page is only a warning.
+    default: ""
+  write:
+    description: Write the issue, the digest and the pages; otherwise only the job summary.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Composite actions pass no INPUT_ variables of their own.
+      env:
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_RUN-URL: ${{ inputs.run-url }}
+        INPUT_DIGEST: ${{ inputs.digest }}
+        INPUT_PAGE: ${{ inputs.page }}
+        INPUT_NTFY-URL: ${{ inputs.ntfy-url }}
+        INPUT_NTFY-TOPIC: ${{ inputs.ntfy-topic }}
+        INPUT_WRITE: ${{ inputs.write }}
+      run: node --enable-source-maps "$GITHUB_ACTION_PATH/../../../dist/unmango-ci.mjs" health aggregate

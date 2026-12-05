@@ -40,6 +40,46 @@ type listStatuses = {owner: string, repo: string, ref: string, @as("per_page") p
 type app = {id: int, slug: string}
 type getApp = {@as("app_slug") appSlug: string}
 
+type workflowRun = {
+  id: float,
+  @as("created_at") createdAt: string,
+  @as("run_started_at") runStartedAt: string,
+  @as("run_attempt") runAttempt: int,
+  @as("html_url") htmlUrl: string,
+  conclusion: Nullable.t<string>,
+}
+type listRuns = {
+  ...repo,
+  @as("workflow_id") workflowId: string,
+  branch: string,
+  event: string,
+  created?: string,
+  status?: string,
+  @as("per_page") perPage: int,
+}
+type workflowRuns = {@as("workflow_runs") workflowRuns: array<workflowRun>}
+
+type job = {
+  name: string,
+  @as("run_attempt") runAttempt?: int,
+  conclusion: Nullable.t<string>,
+  @as("completed_at") completedAt: Nullable.t<string>,
+}
+type listJobs = {
+  ...repo,
+  @as("run_id") runId: float,
+  @as("per_page") perPage: int,
+}
+type jobs = {jobs: array<job>}
+type getAttempt = {
+  ...repo,
+  @as("run_id") runId: float,
+  @as("attempt_number") attemptNumber: int,
+}
+type attempt = {@as("run_started_at") runStartedAt: string}
+
+type repository = {@as("default_branch") defaultBranch: string}
+
 type checkRun = {
   // Check run ids are past 2^31.
   id: float,
@@ -103,17 +143,34 @@ type issue = {
   number: int,
   @as("node_id") nodeId: string,
   title: string,
+  body: Nullable.t<string>,
+  labels: array<label>,
+  @as("html_url") htmlUrl: string,
   @as("pull_request") pullRequest?: JSON.t,
 }
-type listIssues = {owner: string, repo: string, state: string, @as("per_page") perPage: int}
+type listIssues = {
+  ...repo,
+  state: string,
+  labels?: string,
+  sort?: string,
+  direction?: string,
+  @as("per_page") perPage: int,
+}
 type updateIssue = {owner: string, repo: string, @as("issue_number") issueNumber: int, body: string}
-type createIssue = {owner: string, repo: string, title: string, body: string}
+type createIssue = {
+  ...repo,
+  title: string,
+  body: string,
+  labels?: array<string>,
+}
+type createLabel = {...repo, name: string, color: string, description: string}
 
 type createRef = {owner: string, repo: string, ref: string, sha: string}
 type updateRef = {owner: string, repo: string, ref: string, sha: string, force: bool}
 type deleteRef = {owner: string, repo: string, ref: string}
 
 type repos = {
+  get: repo => promise<response<repository>>,
   listCommits: listCommits => promise<response<array<commit>>>,
   listCommitStatusesForRef: listStatuses => promise<response<array<status>>>,
 }
@@ -130,13 +187,27 @@ type issues = {
   listForRepo: listIssues => promise<response<array<issue>>>,
   update: updateIssue => promise<response<unknown>>,
   create: createIssue => promise<response<issue>>,
+  createLabel: createLabel => promise<response<unknown>>,
 }
 type git = {
   createRef: createRef => promise<response<unknown>>,
   updateRef: updateRef => promise<response<unknown>>,
   deleteRef: deleteRef => promise<response<unknown>>,
 }
-type rest = {repos: repos, apps: apps, checks: checks, pulls: pulls, issues: issues, git: git}
+type actions = {
+  listWorkflowRuns: listRuns => promise<response<workflowRuns>>,
+  listJobsForWorkflowRun: listJobs => promise<response<jobs>>,
+  getWorkflowRunAttempt: getAttempt => promise<response<attempt>>,
+}
+type rest = {
+  repos: repos,
+  apps: apps,
+  checks: checks,
+  pulls: pulls,
+  issues: issues,
+  git: git,
+  actions: actions,
+}
 
 type t = {rest: rest}
 type options = {auth: string, baseUrl?: string}
@@ -145,6 +216,10 @@ type options = {auth: string, baseUrl?: string}
 let make = token => octokit({auth: token, baseUrl: ?apiUrl})
 @send
 external paginate: (t, 'params => promise<response<array<'a>>>, 'params) => promise<array<'a>> =
+  "paginate"
+// For a list Octokit unwraps from its page, such as `workflow_runs`.
+@send
+external paginateNested: (t, 'params => promise<response<'page>>, 'params) => promise<array<'a>> =
   "paginate"
 
 let commitShas = async (t, {owner, repo}: repo, ~sha, ~depth) => {
@@ -266,6 +341,23 @@ let commit = async (t, input) => {
   let {createCommitOnBranch: {commit: {oid}}} = await t->graphql(createCommit, {input: input})
   oid
 }
+
+type pinned = {isPinned: bool}
+type pinnedNode = {node: pinned}
+let isPinned = `query($id: ID!) { node(id: $id) { ... on Issue { isPinned } } }`
+let pinIssue = `mutation($id: ID!) { pinIssue(input: { issueId: $id }) { issue { id } } }`
+
+let pin = async (t, ~number, ~nodeId) =>
+  try {
+    let {node}: pinnedNode = await t->graphql(isPinned, {"id": nodeId})
+    if !node.isPinned {
+      let _: unknown = await t->graphql(pinIssue, {"id": nodeId})
+    }
+  } catch {
+  | JsExn(e) =>
+    let message = e->JsExn.message->Option.getOr("failed")
+    Core.warning(`could not pin #${number->Int.toString}: ${message}`)
+  }
 
 let push = async (t, ~repo, ~branch, ~expectedHeadOid, ~message) =>
   switch prepare(~repo, ~branch, ~expectedHeadOid, ~message) {

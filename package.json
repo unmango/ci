@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@actions/core": "3.0.1",
+    "@actions/exec": "3.0.0",
     "@octokit/rest": "22.0.1"
   }
 }

@@ -21,6 +21,8 @@ let opts = {repo, prefix: "renovate/", label: "renovate:needs-human"}
 
 let pr = (~ref=?, ~fullName="o/r", ~labels=[], ~body=body, n): Github.pullRequest => {
   number: n,
+  nodeId: "",
+  title: "",
   body: Value(body),
   labels: labels->Array.map(name => {Github.name: name}),
   head: {

@@ -223,7 +223,7 @@ jobs:
 
 ## `ci-health.yml`
 
-Keeps one pinned "CI health" issue, labelled `ci-health`, in the calling repo, for the aggregator in [UnstoppableMango/nix](https://github.com/UnstoppableMango/nix) to read.
+Keeps one pinned "CI health" issue, labelled `ci-health`, in the calling repo, for [`health-aggregate`](#health-aggregate) to read.
 Call it from its own workflow, which runs once `CI` finishes on `main` and once a day, so `ci.yml` needs no change:
 
 ```yaml
@@ -270,6 +270,42 @@ The body's first line is machine-readable, with `red_since` the creation time of
 
 `state` is `green`, `red`, or `unknown`; `p50` and `p90` are seconds, or `null` with no runs in the window.
 Cancelled runs count toward neither the state nor the percentiles, and `unknown` leaves the label as it was.
+
+## `health-aggregate`
+
+Keeps one pinned "Nix CI health" issue in the calling repo: a table of every open `ci-health` issue `ci-health.yml` writes in a public UnstoppableMango or unmango repo, red first.
+It pages through [ntfy](https://ntfy.sh) for each `main` red for a whole day, once a day, and can comment a digest of slow, unknown and stale repos.
+Call it hourly, with the digest on a weekly schedule of its own so a streak never pages twice in one hour:
+
+```yaml
+name: Nix CI health
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+    - cron: "37 13 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: unmango/ci/.github/actions/health-aggregate@<sha> # <version>
+        with:
+          digest: ${{ github.event.schedule == '37 13 * * 1' }}
+          page: ${{ github.event.schedule == '7 * * * *' }}
+          ntfy-topic: ${{ secrets.NTFY_TOPIC }}
+```
+
+A page goes out when a streak's age, read from the per-repo issue's `red_since`, is at least 24 hours and within an hour of a whole number of days, so the hourly run needs no state.
+Without `ntfy-topic` each page is only a warning.
+`write: false` writes only the job summary.
 
 ## Development
 

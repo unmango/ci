@@ -18,6 +18,19 @@ test("a known subcommand runs with the remaining arguments", () =>
   parsesTo(["gate", "--sha", "abc"], Run(gate, ["--sha", "abc"]))
 )
 
+test("the longest matching name wins, whatever the order", () => {
+  let health: Cli.subcommand = {name: "health", summary: "", run: async _ => ()}
+  let aggregate: Cli.subcommand = {...health, name: "health aggregate"}
+  let parse = argv => Cli.parse([health, aggregate], argv)
+  assertion(
+    ~operator="parsesTo",
+    (a, b) => a == b,
+    parse(["health", "aggregate"]),
+    Run(aggregate, []),
+  )
+  assertion(~operator="parsesTo", (a, b) => a == b, parse(["health", "x"]), Run(health, ["x"]))
+})
+
 test("an unknown subcommand is reported by name", () => parsesTo(["nope"], Unknown("nope")))
 
 test("usage lists every subcommand", () =>

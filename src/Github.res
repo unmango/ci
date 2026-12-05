@@ -139,6 +139,16 @@ type updatePull = {
 type createPull = {...repo, title: string, head: string, base: string, body: string}
 type removeLabel = {owner: string, repo: string, @as("issue_number") issueNumber: int, name: string}
 
+type foundIssue = {
+  @as("html_url") htmlUrl: string,
+  @as("repository_url") repositoryUrl: string,
+  @as("updated_at") updatedAt: string,
+  body: Nullable.t<string>,
+  labels: array<label>,
+}
+type searchIssues = {q: string, @as("per_page") perPage: int}
+type foundIssues = {items: array<foundIssue>}
+
 type issue = {
   number: int,
   @as("node_id") nodeId: string,
@@ -188,7 +198,9 @@ type issues = {
   update: updateIssue => promise<response<unknown>>,
   create: createIssue => promise<response<issue>>,
   createLabel: createLabel => promise<response<unknown>>,
+  createComment: updateIssue => promise<response<unknown>>,
 }
+type search = {issuesAndPullRequests: searchIssues => promise<response<foundIssues>>}
 type git = {
   createRef: createRef => promise<response<unknown>>,
   updateRef: updateRef => promise<response<unknown>>,
@@ -207,6 +219,7 @@ type rest = {
   issues: issues,
   git: git,
   actions: actions,
+  search: search,
 }
 
 type t = {rest: rest}

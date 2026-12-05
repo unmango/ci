@@ -9,6 +9,7 @@ let subcommands = [
   PackageUpdates.subcommand,
   HerculesGate.subcommand,
   Health.subcommand,
+  HealthAggregate.subcommand,
 ]
 
 let fail = message => {

@@ -155,8 +155,23 @@ jobs:
           PR: ${{ steps.label.outputs.pr }}
         run: '[ -z "$OID" ] && [ -z "$PR" ]'
 
+  # Searches and renders the table on a PR, writing only the job summary.
+  health-aggregate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/health-aggregate
+        with:
+          write: false
+
   required:
-    needs: [nix, hosted, collection, package-updates, spoofed-status, renovate-resume, renovate-fixup]
+    needs: [nix, hosted, collection, package-updates, spoofed-status, renovate-resume, renovate-fixup, health-aggregate]
     # The weekly build reports through ci-health, not the gate.
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-latest

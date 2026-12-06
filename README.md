@@ -311,7 +311,7 @@ Without `ntfy-topic` each page is only a warning.
 
 Each composite action under `.github/actions/` runs the module beside it through `actions/github-script`, which supplies the Octokit client and `core`.
 The workflows use the actions through `$/`, so they come from the same commit.
-`drv-diff` runs `nix-eval-jobs` over its `jobs.nix`, pinned by this repo's `flake.lock`, and `nix-build` runs `nix build`, both through github-script's `exec`; `test/jobs.nix` tests `jobs.nix` as `checks.jobs`.
+`nix-build` runs `nix build` through github-script's `exec`.
 The modules are typed with JSDoc and checked by `tsc -p jsconfig.json`.
 `nix flake check` runs the type check and the tests; `node --test 'test/*.test.mjs'` runs the tests alone.
 `ci.yml` calls `nix-ci.yml` both ways and holds the gate to ignoring a spoofed status.
@@ -324,9 +324,10 @@ The actions are moving into one ReScript CLI, `unmango-ci`, one subcommand per a
 Until an action is ported it still runs through github-script as described above.
 
 A ported action's only step runs the bundle with its subcommand, passing each input as the `INPUT_<NAME>` variable `@actions/core` reads, since a composite action sets none.
-`src/Github.res` binds the Octokit endpoints, `@actions/core` and `@actions/exec` calls and `git` commands the subcommands use.
+`src/Github.res` binds the Octokit endpoints, `@actions/core` and `@actions/exec` calls, `git` commands and event payload the subcommands use.
 Beyond bindings it holds only `push`, which commits the staged changes through `createCommitOnBranch`, so the commit is signed; `prepare` and `commit` are its two halves, for a caller that needs a branch made between them.
 A subcommand's decisions are a pure core its tests cover; its `run` only fetches, calls the core, and writes.
+`drv-diff` runs `nix-eval-jobs` over the `jobs.nix` beside its action, pinned by this repo's `flake.lock`; `test/jobs.nix` tests `jobs.nix` as `checks.jobs`.
 
 `src/` is the ReScript source and `test/*.res` its `rescript-test` suites.
 rolldown bundles the compiled output into `dist/unmango-ci.mjs` and its source map, which are committed so an action needs only `node`.

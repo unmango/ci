@@ -22,6 +22,15 @@ module Exec = {
   external output: (string, array<string>, options) => promise<output> = "getExecOutput"
 }
 
+@scope("process") @val external env: dict<string> = "env"
+@module("node:fs") external readFile: (string, string) => string = "readFileSync"
+
+let eventName = () => env->Dict.get("GITHUB_EVENT_NAME")->Option.getOr("")
+let event = () =>
+  env
+  ->Dict.get("GITHUB_EVENT_PATH")
+  ->Option.mapOr(JSON.Object(dict{}), path => readFile(path, "utf8")->JSON.parseOrThrow)
+
 type response<'a> = {data: 'a}
 
 type commit = {sha: string}

@@ -25,13 +25,12 @@ runs:
         persist-credentials: false
 
     - id: plan
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      shell: bash
+      # Composite actions pass no INPUT_ variables of their own.
       env:
-        ACTION_PATH: ${{ github.action_path }}
-        INPUTS: ${{ toJSON(inputs) }}
-      with:
-        script: |
-          const { run } = await import(`${process.env.ACTION_PATH}/diff.mjs`);
-          const { ACTION_PATH, GITHUB_WORKSPACE, INPUTS } = process.env;
-          const inputs = { ...JSON.parse(INPUTS), head: GITHUB_WORKSPACE, "action-path": ACTION_PATH };
-          await run({ exec, core, context, inputs });
+        INPUT_SYSTEMS: ${{ inputs.systems }}
+        INPUT_FULL: ${{ inputs.full }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_HEAD: ${{ github.workspace }}
+        INPUT_ACTION-PATH: ${{ github.action_path }}
+      run: node --enable-source-maps "$GITHUB_ACTION_PATH/../../../dist/unmango-ci.mjs" drv-diff

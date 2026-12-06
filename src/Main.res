@@ -10,6 +10,7 @@ let subcommands = [
   HerculesGate.subcommand,
   Health.subcommand,
   HealthAggregate.subcommand,
+  DrvDiff.subcommand,
 ]
 
 let fail = message => {

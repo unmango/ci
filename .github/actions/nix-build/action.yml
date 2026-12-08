@@ -15,11 +15,10 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+    - shell: bash
+      # Composite actions pass no INPUT_ variables of their own.
       env:
-        ACTION_PATH: ${{ github.action_path }}
-        INPUTS: ${{ toJSON(inputs) }}
-      with:
-        script: |
-          const { run } = await import(`${process.env.ACTION_PATH}/build.mjs`);
-          await run({ exec, core, inputs: JSON.parse(process.env.INPUTS), push: !!process.env.CACHIX_AUTH_TOKEN });
+        INPUT_PACKAGES: ${{ inputs.packages }}
+        INPUT_CHECKS: ${{ inputs.checks }}
+        INPUT_CACHE: ${{ inputs.cache }}
+      run: node --enable-source-maps "$GITHUB_ACTION_PATH/../../../dist/unmango-ci.mjs" nix-build

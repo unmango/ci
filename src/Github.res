@@ -17,7 +17,7 @@ module Core = {
 module Exec = {
   type options = {ignoreReturnCode?: bool, silent?: bool, env?: dict<string>}
   type output = {exitCode: int, stdout: string, stderr: string}
-  @module("@actions/exec") external run: (string, array<string>) => promise<int> = "exec"
+  @module("@actions/exec") external run: (string, array<string>, options) => promise<int> = "exec"
   @module("@actions/exec")
   external output: (string, array<string>, options) => promise<output> = "getExecOutput"
 }

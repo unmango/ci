@@ -111,7 +111,7 @@ let reportPlan = (issues: array<Github.issue>, ~any) =>
 @scope("process") @val external processEnv: dict<string> = "env"
 
 let input = name => Github.Core.input(name, {required: false})
-let git = args => Github.Exec.run("git", args)
+let git = args => Github.Exec.run("git", args, {})
 let quiet = args => Github.Exec.output("git", args, {ignoreReturnCode: true, silent: true})
 let command = (cmd, args) =>
   Github.Exec.output(cmd, args, {ignoreReturnCode: true, env: commandEnv(processEnv)})

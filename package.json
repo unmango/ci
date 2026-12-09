@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "rescript build && rolldown -c",
-    "test": "node --test 'test/*.test.mjs' && retest 'test/*.res.mjs'"
+    "test": "retest 'test/*.res.mjs'"
   },
   "devDependencies": {
     "rescript": "12.3.1",

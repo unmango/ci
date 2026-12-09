@@ -39,7 +39,6 @@ jobs:
       pull-requests: write
       statuses: read
     with:
-      darwin: true
       linux: true
 
   # This repo's checks stand in for a collection's packages.

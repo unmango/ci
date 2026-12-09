@@ -6,7 +6,7 @@ on:
       systems:
         description: Space-separated systems to build, each on its hosted runner.
         type: string
-        default: x86_64-linux aarch64-linux aarch64-darwin
+        default: x86_64-linux aarch64-linux
       full:
         description: Build every output and the nightly list, as a scheduled or manual run does.
         type: boolean

@@ -26,8 +26,6 @@ jobs:
       contents: read
       pull-requests: write
       statuses: read
-    with:
-      darwin: true
     secrets:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
@@ -105,7 +103,7 @@ jobs:
 
 | Input | Default | |
 | --- | --- | --- |
-| `systems` | `x86_64-linux aarch64-linux aarch64-darwin` | Systems to build, on `ubuntu-latest`, `ubuntu-24.04-arm` and `macos-latest` |
+| `systems` | `x86_64-linux aarch64-linux` | Systems to build, on `ubuntu-latest` and `ubuntu-24.04-arm`; `aarch64-darwin` builds on `macos-latest` |
 | `full` | `false` | Build everything, as a scheduled or manual run does |
 
 `plan` evaluates `checks` and `packages` for each system with `nix-eval-jobs`, at the head and at the base: the PR's base, or the commit `main` pointed at before the push.

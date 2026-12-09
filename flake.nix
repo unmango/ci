@@ -47,50 +47,12 @@
             touch $out
           '';
 
-          checks.actions =
-            pkgs.runCommand "actions-tests"
-              {
-                src = lib.fileset.toSource {
-                  root = ./.;
-                  fileset = lib.fileset.unions [
-                    ./package.json
-                    ./test
-                    ./.github/actions
-                  ];
-                };
-                nativeBuildInputs = [ pkgs.nodejs_24 ];
-              }
-              ''
-                cd $src
-                node --test 'test/*.test.mjs'
-                touch $out
-              '';
-
           checks.jobs = pkgs.callPackage ./test/jobs.nix { };
-
-          checks.types =
-            pkgs.runCommand "actions-types"
-              {
-                src = lib.fileset.toSource {
-                  root = ./.;
-                  fileset = lib.fileset.unions [
-                    ./jsconfig.json
-                    ./.github/actions
-                  ];
-                };
-                nativeBuildInputs = [ pkgs.typescript ];
-              }
-              ''
-                cd $src
-                tsc -p jsconfig.json
-                touch $out
-              '';
 
           devShells.default = pkgs.mkShellNoCC {
             packages = with pkgs; [
               nixfmt
               nodejs_24
-              typescript
             ];
           };
 

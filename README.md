@@ -309,20 +309,18 @@ Without `ntfy-topic` each page is only a warning.
 
 ## Development
 
-Each composite action under `.github/actions/` runs the module beside it through `actions/github-script`, which supplies the Octokit client and `core`.
+Each composite action under `.github/actions/` runs one subcommand of `unmango-ci`, described below.
 The workflows use the actions through `$/`, so they come from the same commit.
-The modules are typed with JSDoc and checked by `tsc -p jsconfig.json`.
-`nix flake check` runs the type check and the tests; `node --test 'test/*.test.mjs'` runs the tests alone.
+`nix flake check` runs the tests and the bundle check.
 `ci.yml` calls `nix-ci.yml` both ways and holds the gate to ignoring a spoofed status.
 It also calls `collection-ci.yml`, with this repo's checks standing in for packages, and runs its weekly full build.
 `health.yml` calls `ci-health.yml` for this repo's own issue, and also on PRs, where it writes only the job summary.
 
 ## `unmango-ci`
 
-The actions are moving into one ReScript CLI, `unmango-ci`, one subcommand per action (#20, [ADR 0001](docs/adr/0001-rescript-cli.md)).
-Until an action is ported it still runs through github-script as described above.
+The actions run one ReScript CLI, `unmango-ci`, one subcommand per action (#20, [ADR 0001](docs/adr/0001-rescript-cli.md)).
 
-A ported action's only step runs the bundle with its subcommand, passing each input as the `INPUT_<NAME>` variable `@actions/core` reads, since a composite action sets none.
+An action's only step runs the bundle with its subcommand, passing each input as the `INPUT_<NAME>` variable `@actions/core` reads, since a composite action sets none.
 `src/Github.res` binds the Octokit endpoints, `@actions/core` and `@actions/exec` calls, `git` commands and event payload the subcommands use.
 Beyond bindings it holds only `push`, which commits the staged changes through `createCommitOnBranch`, so the commit is signed; `prepare` and `commit` are its two halves, for a caller that needs a branch made between them.
 A subcommand's decisions are a pure core its tests cover; its `run` only fetches, calls the core, and writes.

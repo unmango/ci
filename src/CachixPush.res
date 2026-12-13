@@ -1,4 +1,4 @@
-let buildArgs = (~actionPath, ~head, ~packages) => [
+let buildArgs = (~actionPath, ~head, ~system, ~types) => [
   "build",
   "--impure",
   "--keep-going",
@@ -10,8 +10,11 @@ let buildArgs = (~actionPath, ~head, ~packages) => [
   "flake",
   `git+file://${head}`,
   "--argstr",
+  "systems",
+  system,
+  "--argstr",
   "types",
-  packages ? "packages devShells" : "devShells",
+  types,
 ]
 
 type exec = {
@@ -24,6 +27,8 @@ let buildAndPush = async (exec, ~args, ~token, ~cache) => {
   let paths = built.stdout->String.split("\n")->Array.filter(p => p->String.trim != "")
   switch (built.exitCode, token->Option.getOr("")) {
   | (0, "") => None
+  // Given no paths, cachix push reads them from stdin.
+  | (0, _) if paths == [] => None
   | (0, _) =>
     let code = await exec.run("cachix", ["push", cache, ...paths])
     code == 0 ? None : Some("cachix push failed")
@@ -36,7 +41,8 @@ let run = async _args => {
   let args = buildArgs(
     ~actionPath=input("action-path"),
     ~head=input("head"),
-    ~packages=input("packages") == "true",
+    ~system=input("system"),
+    ~types=input("types"),
   )
   let exec = {
     output: (cmd, args) => Github.Exec.output(cmd, args, {ignoreReturnCode: true}),

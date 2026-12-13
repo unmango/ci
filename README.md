@@ -47,11 +47,13 @@ The calling job grants every permission a job in the workflow asks for, or the r
 | Input | Default | |
 | --- | --- | --- |
 | `darwin` | `false` | `nix flake check` on `macos-latest` |
-| `aarch64-linux` | `false` | `nix flake check` on `ubuntu-24.04-arm` |
+| `aarch64-linux` | `false` | `nix flake check` on `ubuntu-26.04-arm` |
 | `linux` | `false` | `nix flake check` on a hosted x86_64 runner instead of waiting for Hercules; for private repos and repos Hercules doesn't build |
 | `cachix-push` | `true` | Push hosted builds to `cachix-cache`, on pushes to `main` only |
 | `cachix-cache` | `unstoppablemango` | The Cachix cache hosted jobs read and push to |
 | `cachix-packages` | `true` | Push x86_64-linux packages from `main`, not only devShell closures; `false` for infrastructure repos |
+| `aarch64-linux-packages` | `false` | Push aarch64-linux packages from `main`, built on `ubuntu-26.04-arm` |
+| `extra-pull-names` | `""` | Comma-separated Cachix caches every hosted job also reads, such as `nixos-raspberrypi` |
 | `hercules-timeout-minutes` | `60` | How long `gate` waits for Hercules before failing; under 360, where the hosted job stops |
 
 Every hosted job reads Cachix; only a push to `main` gets the token.
@@ -60,7 +62,8 @@ Every hosted job reads Cachix; only a push to `main` gets the token.
 It builds the x86_64-linux packages and each devShell's `inputDerivation`, then pushes their closures to `cachix-cache`, so a pull request substitutes the shell rather than building it.
 A shell doesn't reference its inputs, so pushing the shell alone would miss them.
 With `cachix-packages: false` it pushes devShells only, which keeps machine toplevels out of the cache.
-Checks are never pushed, and outputs `flakeModules.ci` excludes are never built.
+With `aarch64-linux-packages: true` it also builds the aarch64-linux packages, without devShells, on `ubuntu-26.04-arm` and pushes their closures, whatever `cachix-packages` says, so an infrastructure repo can cache its Pis' toplevels while its x86_64 ones stay out.
+Checks are never pushed, and outputs `flakeModules.ci` excludes are never built; its lists come from x86_64-linux, so an aarch64-linux package x86_64-linux lacks is always built.
 
 `gate` needs every hosted job, then:
 

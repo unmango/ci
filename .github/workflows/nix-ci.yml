@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       aarch64-linux:
-        description: Run `nix flake check` on ubuntu-24.04-arm.
+        description: Run `nix flake check` on ubuntu-26.04-arm.
         type: boolean
         default: false
       linux:
@@ -27,6 +27,14 @@ on:
         description: Push x86_64-linux packages from main, not only devShell closures; off for infrastructure repos.
         type: boolean
         default: true
+      aarch64-linux-packages:
+        description: Push aarch64-linux packages from main, built on ubuntu-26.04-arm.
+        type: boolean
+        default: false
+      extra-pull-names:
+        description: Comma-separated Cachix caches hosted jobs also read.
+        type: string
+        default: ""
       hercules-timeout-minutes:
         description: How long the gate waits for Hercules before failing; keep under the job's 360.
         type: number
@@ -51,6 +59,7 @@ jobs:
         with:
           github_access_token: ${{ github.token }}
           cachix_name: ${{ inputs.cachix-cache }}
+          extra_pull_names: ${{ inputs.extra-pull-names }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
 
@@ -67,6 +76,7 @@ jobs:
         with:
           github_access_token: ${{ github.token }}
           cachix_name: ${{ inputs.cachix-cache }}
+          extra_pull_names: ${{ inputs.extra-pull-names }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
 
@@ -84,6 +94,7 @@ jobs:
         with:
           github_access_token: ${{ github.token }}
           cachix_name: ${{ inputs.cachix-cache }}
+          extra_pull_names: ${{ inputs.extra-pull-names }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
 
@@ -91,7 +102,11 @@ jobs:
     if: inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
     # The caller's required check needs this whole workflow.
     continue-on-error: true
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(inputs.aarch64-linux-packages && '["x86_64-linux","aarch64-linux"]' || '["x86_64-linux"]') }}
+    runs-on: ${{ matrix.system == 'aarch64-linux' && 'ubuntu-26.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -103,6 +118,7 @@ jobs:
         with:
           github_access_token: ${{ github.token }}
           cachix_name: ${{ inputs.cachix-cache }}
+          extra_pull_names: ${{ inputs.extra-pull-names }}
           extra_nix_config: |
             min-free = 3221225472
             max-free = 10737418240
@@ -110,7 +126,8 @@ jobs:
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         with:
-          packages: ${{ inputs.cachix-packages }}
+          system: ${{ matrix.system }}
+          types: ${{ matrix.system == 'aarch64-linux' && 'packages' || inputs.cachix-packages && 'packages devShells' || 'devShells' }}
           cache: ${{ inputs.cachix-cache }}
 
   gate:

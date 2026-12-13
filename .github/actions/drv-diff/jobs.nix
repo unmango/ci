@@ -3,6 +3,8 @@
   outputs ? builtins.getFlake flake,
   # Space-separated.
   systems,
+  # Space-separated.
+  types ? "checks packages",
   # Adds flakeModules.ci's nightly list.
   full ? false,
 }:
@@ -18,7 +20,8 @@ let
     split
     ;
 
-  wanted = filter (s: isString s && s != "") (split " " systems);
+  words = s: filter (w: isString w && w != "") (split " " s);
+  wanted = words systems;
   set =
     names:
     listToAttrs (
@@ -63,7 +66,9 @@ let
       }) (filter (s: elem s (attrNames all)) wanted)
     );
 in
-{
-  checks = select "checks";
-  packages = select "packages";
-}
+listToAttrs (
+  map (type: {
+    name = type;
+    value = select type;
+  }) (words types)
+)

@@ -3,6 +3,8 @@ let
   jobs = import ../.github/actions/drv-diff/jobs.nix;
   names = lib.mapAttrs (_: lib.mapAttrs (_: lib.attrNames));
   select = outputs: args: names (jobs ({ inherit outputs; } // args));
+  pushed =
+    outputs: types: import ../.github/actions/cachix-push/outputs.nix { inherit outputs types; };
 
   each = {
     a = 1;
@@ -20,8 +22,13 @@ let
       };
     };
     checks.x86_64-linux.fmt = 1;
+    devShells.x86_64-linux = {
+      default.inputDerivation = "default-inputs";
+      heavy.inputDerivation = "heavy-inputs";
+    };
   };
-  # What flakeModules.ci makes of exclude.packages = [ "c" ] and nightly.packages = [ "b" ].
+  # What flakeModules.ci makes of exclude.packages = [ "c" ], exclude.devShells = [ "heavy" ]
+  # and nightly.packages = [ "b" ].
   withLists = plain // {
     herculesCI = {
       ciSystems = [ "x86_64-linux" ];
@@ -32,7 +39,7 @@ let
       onSchedule.nightly.outputs = {
         packages.x86_64-linux.b = 2;
         checks.x86_64-linux = { };
-        devShells.x86_64-linux = { };
+        devShells.x86_64-linux.default = { };
       };
     };
   };
@@ -97,6 +104,25 @@ let
           "d"
         ];
       };
+    };
+    testPushTakesOnPushPackagesAndShellInputs = {
+      expr = pushed withLists "packages devShells";
+      # b is on the nightly list.
+      expected = [
+        1
+        "default-inputs"
+      ];
+    };
+    testPushTakesShellInputsAlone = {
+      expr = pushed withLists "devShells";
+      expected = [ "default-inputs" ];
+    };
+    testPushWithoutListsTakesEveryShell = {
+      expr = pushed plain "devShells";
+      expected = [
+        "default-inputs"
+        "heavy-inputs"
+      ];
     };
   };
 in

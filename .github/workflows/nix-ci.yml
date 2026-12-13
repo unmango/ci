@@ -23,6 +23,10 @@ on:
         description: The Cachix cache hosted jobs read and push to.
         type: string
         default: unstoppablemango
+      cachix-packages:
+        description: Push x86_64-linux packages from main, not only devShell closures; off for infrastructure repos.
+        type: boolean
+        default: true
       hercules-timeout-minutes:
         description: How long the gate waits for Hercules before failing; keep under the job's 360.
         type: number
@@ -82,6 +86,32 @@ jobs:
           cachix_name: ${{ inputs.cachix-cache }}
           cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
       - run: nix flake check --keep-going
+
+  cachix:
+    if: inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    # The caller's required check needs this whole workflow.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reads only; setup-nix's token would push every build input.
+      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
+        with:
+          github_access_token: ${{ github.token }}
+          cachix_name: ${{ inputs.cachix-cache }}
+          extra_nix_config: |
+            min-free = 3221225472
+            max-free = 10737418240
+      - uses: $/.github/actions/cachix-push
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        with:
+          packages: ${{ inputs.cachix-packages }}
+          cache: ${{ inputs.cachix-cache }}
 
   gate:
     needs: [darwin, aarch64-linux, linux]

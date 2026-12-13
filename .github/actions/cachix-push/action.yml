@@ -1,0 +1,22 @@
+name: Cachix push
+description: Build the x86_64-linux packages and each devShell's inputDerivation, pushing their closures to Cachix when CACHIX_AUTH_TOKEN is set.
+
+inputs:
+  packages:
+    description: Build packages as well as devShells.
+    default: "true"
+  cache:
+    description: Cachix cache to push to.
+    default: unstoppablemango
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Composite actions pass no INPUT_ variables of their own.
+      env:
+        INPUT_PACKAGES: ${{ inputs.packages }}
+        INPUT_CACHE: ${{ inputs.cache }}
+        INPUT_HEAD: ${{ github.workspace }}
+        INPUT_ACTION-PATH: ${{ github.action_path }}
+      run: node --enable-source-maps "$GITHUB_ACTION_PATH/../../../dist/unmango-ci.mjs" cachix-push

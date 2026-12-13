@@ -154,6 +154,21 @@ jobs:
           PR: ${{ steps.label.outputs.pr }}
         run: '[ -z "$OID" ] && [ -z "$PR" ]'
 
+  # Builds this repo's outputs on a PR; with no token, nothing is pushed.
+  cachix-push:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
+        with:
+          github_access_token: ${{ github.token }}
+      - uses: ./.github/actions/cachix-push
+
   # Searches and renders the table on a PR, writing only the job summary.
   health-aggregate:
     if: github.event_name == 'pull_request'
@@ -170,7 +185,7 @@ jobs:
           write: false
 
   required:
-    needs: [nix, hosted, collection, package-updates, spoofed-status, renovate-resume, renovate-fixup, health-aggregate]
+    needs: [nix, hosted, collection, package-updates, spoofed-status, renovate-resume, renovate-fixup, cachix-push, health-aggregate]
     # The weekly build reports through ci-health, not the gate.
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-latest

@@ -12,6 +12,7 @@ let subcommands = [
   HealthAggregate.subcommand,
   DrvDiff.subcommand,
   NixBuild.subcommand,
+  CachixPush.subcommand,
 ]
 
 let fail = message => {

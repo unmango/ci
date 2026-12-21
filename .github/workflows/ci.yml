@@ -28,9 +28,9 @@ jobs:
     secrets:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
-  # The path a fork PR takes.
+  # The path a fork PR takes. PRs only, so renovate-resume runs once on main.
   hosted:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/nix-ci.yml
     # GitHub checks every called job's permissions, even ones that won't run.
     permissions:
@@ -40,10 +40,9 @@ jobs:
       statuses: read
     with:
       linux: true
-      cachix-push: false
 
   # This repo's checks stand in for a collection's packages.
-  # renovate-resume runs three times on main; the later ticks are no-ops.
+  # renovate-resume runs twice on main; the second tick is a no-op.
   collection:
     uses: ./.github/workflows/collection-ci.yml
     permissions:

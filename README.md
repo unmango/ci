@@ -64,10 +64,10 @@ No job in the call is ever skipped, so a passing run shows only green checks.
 - on a branch PR or `main`, waits for `ci/hercules/onPush/default` on the head commit and passes only on a green status created by the Hercules app (24794), ignoring the same context from anyone else;
 - on a fork PR, or with `linux: true`, runs `nix flake check` instead and nothing waits for Hercules.
 
-Every job reads Cachix; on a push to `main` with `cachix-push` on, a job that runs `nix flake check` pushes what it builds.
+Every job reads Cachix; on a push to `main` with `cachix-push` on, a job that runs `nix flake check` pushes what it builds, unless it also pushes packages as below.
 
 On a push to `main` of a public repo with `cachix-push` on, the `x86_64-linux` job first builds the packages and each devShell's `inputDerivation`, then pushes their closures to `cachix-cache`, so a pull request substitutes the shell rather than building it.
-A failed push never fails the job.
+A failed push, or Nix failing to install before the Hercules wait, never fails the job, and the push stops after three hours.
 A shell doesn't reference its inputs, so pushing the shell alone would miss them.
 With `cachix-packages: false` it pushes devShells only, which keeps machine toplevels out of the cache.
 With `aarch64-linux-packages: true` the `aarch64-linux` job runs on `main` whatever `aarch64-linux` says, checking only when it's on, and builds the aarch64-linux packages, without devShells, and pushes their closures, whatever `cachix-packages` says, so an infrastructure repo can cache its Pis' toplevels while its x86_64 ones stay out.

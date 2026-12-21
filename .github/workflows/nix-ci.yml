@@ -76,14 +76,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Without a hosted check, this token would push every build input the
-      # Cachix step realises.
+      # This token would push every build input the Cachix step realises.
       - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
+        # The Hercules wait needs no Nix.
+        continue-on-error: ${{ env.HOSTED != 'true' }}
         with:
           github_access_token: ${{ github.token }}
           cachix_name: ${{ inputs.cachix-cache }}
           extra_pull_names: ${{ inputs.extra-pull-names }}
-          cachix_auth_token: ${{ env.HOSTED == 'true' && inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
+          cachix_auth_token: ${{ env.HOSTED == 'true' && env.CACHIX != 'true' && inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
           extra_nix_config: |
             min-free = 3221225472
             max-free = 10737418240
@@ -91,6 +92,8 @@ jobs:
       - if: env.CACHIX == 'true'
         # The caller's required check needs this whole workflow.
         continue-on-error: true
+        # Leaves the check half the job's six hours.
+        timeout-minutes: 180
         uses: $/.github/actions/cachix-push
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}

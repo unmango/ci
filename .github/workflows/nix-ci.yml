@@ -46,121 +46,82 @@ on:
 permissions: {}
 
 jobs:
-  darwin:
-    if: inputs.darwin
-    runs-on: macos-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
-        with:
-          github_access_token: ${{ github.token }}
-          cachix_name: ${{ inputs.cachix-cache }}
-          extra_pull_names: ${{ inputs.extra-pull-names }}
-          cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
-      - run: nix flake check --keep-going
-
-  aarch64-linux:
-    if: inputs.aarch64-linux
-    runs-on: ubuntu-26.04-arm
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
-        with:
-          github_access_token: ${{ github.token }}
-          cachix_name: ${{ inputs.cachix-cache }}
-          extra_pull_names: ${{ inputs.extra-pull-names }}
-          cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
-      - run: nix flake check --keep-going
-
-  linux:
-    # Fork code never reaches the builder VM, so Hercules never posts for it.
-    if: inputs.linux || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
-        with:
-          github_access_token: ${{ github.token }}
-          cachix_name: ${{ inputs.cachix-cache }}
-          extra_pull_names: ${{ inputs.extra-pull-names }}
-          cachix_auth_token: ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
-      - run: nix flake check --keep-going
-
-  cachix:
-    if: inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
-    # The caller's required check needs this whole workflow.
-    continue-on-error: true
+  # A job behind an `if` shows as skipped, so the matrix holds only the
+  # systems the caller turned on.
+  check:
+    name: ${{ matrix.system }}
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON(inputs.aarch64-linux-packages && '["x86_64-linux","aarch64-linux"]' || '["x86_64-linux"]') }}
-    runs-on: ${{ matrix.system == 'aarch64-linux' && 'ubuntu-26.04-arm' || 'ubuntu-latest' }}
+        system: >-
+          ${{ fromJSON(format('["x86_64-linux"{0}{1}]',
+          (inputs.aarch64-linux || inputs.aarch64-linux-packages && inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private) && ',"aarch64-linux"' || '',
+          inputs.darwin && ',"aarch64-darwin"' || '')) }}
+    runs-on: ${{ matrix.system == 'aarch64-darwin' && 'macos-latest' || matrix.system == 'aarch64-linux' && 'ubuntu-26.04-arm' || 'ubuntu-latest' }}
+    # Hosted jobs stop at 6 hours.
+    timeout-minutes: 360
     permissions:
       contents: read
+      statuses: read
+    env:
+      # Fork code never reaches the builder VM, so Hercules never posts for it.
+      HOSTED: >-
+        ${{ matrix.system == 'aarch64-darwin'
+        || matrix.system == 'aarch64-linux' && inputs.aarch64-linux
+        || matrix.system == 'x86_64-linux' && (inputs.linux || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
+      CACHIX: >-
+        ${{ inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
+        && (matrix.system == 'x86_64-linux' || matrix.system == 'aarch64-linux' && inputs.aarch64-linux-packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Reads only; setup-nix's token would push every build input.
+      # Without a hosted check, this token would push every build input the
+      # Cachix step realises.
       - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
         with:
           github_access_token: ${{ github.token }}
           cachix_name: ${{ inputs.cachix-cache }}
           extra_pull_names: ${{ inputs.extra-pull-names }}
+          cachix_auth_token: ${{ env.HOSTED == 'true' && inputs.cachix-push && github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
           extra_nix_config: |
             min-free = 3221225472
             max-free = 10737418240
-      - uses: $/.github/actions/cachix-push
+      # Before the check, so Hercules builds while this does.
+      - if: env.CACHIX == 'true'
+        # The caller's required check needs this whole workflow.
+        continue-on-error: true
+        uses: $/.github/actions/cachix-push
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         with:
           system: ${{ matrix.system }}
           types: ${{ matrix.system == 'aarch64-linux' && 'packages' || inputs.cachix-packages && 'packages devShells' || 'devShells' }}
           cache: ${{ inputs.cachix-cache }}
-
-  gate:
-    needs: [darwin, aarch64-linux, linux]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    # Hosted jobs stop at 6 hours.
-    timeout-minutes: 360
-    permissions:
-      statuses: read
-    steps:
-      - name: Hosted jobs passed
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"
-
-      - if: needs.linux.result == 'skipped'
+      - if: env.HOSTED == 'true'
+        run: nix flake check --keep-going
+      - if: matrix.system == 'x86_64-linux' && env.HOSTED != 'true'
         uses: $/.github/actions/hercules-gate
         with:
           sha: ${{ github.event.pull_request.head.sha || github.sha }}
           timeout-minutes: ${{ inputs.hercules-timeout-minutes }}
 
-  renovate-resume:
-    needs: [gate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # The caller's required check needs this whole workflow.
-    continue-on-error: true
+  gate:
+    needs: [check]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       checks: read
       contents: read
       pull-requests: write
     steps:
-      - uses: $/.github/actions/renovate-resume
+      - name: Every check passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # The caller's required check needs this whole workflow.
+        continue-on-error: true
+        uses: $/.github/actions/renovate-resume
         with:
           before: ${{ github.event.before }}

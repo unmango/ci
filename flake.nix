@@ -55,6 +55,8 @@
 
           checks.jobs = pkgs.callPackage ./test/jobs.nix { };
 
+          ci.fixup.steps = [ "install -m644 ${self'.packages.unmango-ci}/lib/unmango-ci/* dist" ];
+
           devShells.default = pkgs.mkShellNoCC {
             packages = with pkgs; [
               nixfmt

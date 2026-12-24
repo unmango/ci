@@ -328,6 +328,7 @@ The workflows use the actions through `$/`, so they come from the same commit.
 `ci.yml` calls `nix-ci.yml` both ways and holds the gate to ignoring a spoofed status.
 It also calls `collection-ci.yml`, with this repo's checks standing in for packages, and runs its weekly full build.
 `health.yml` calls `ci-health.yml` for this repo's own issue, and also on PRs, where it writes only the job summary.
+`fixup.yml` calls `renovate-fixup.yml` on this repo's Renovate branches, to rebuild `dist/` when a dependency changes the bundle.
 
 ## `unmango-ci`
 

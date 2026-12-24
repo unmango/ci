@@ -37,7 +37,7 @@ jobs:
         with:
           persist-credentials: false
       - if: env.RUN == 'true'
-        uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
+        uses: unmango/actions/setup-nix@a7b67d7c4b23b27a6d3455339ddd7ae08d0b2a25 # v2.1.0
         with:
           github_access_token: ${{ github.token }}
       - id: fixup
@@ -83,7 +83,7 @@ jobs:
       # Minted once the patch is applied, and only the index is read after.
       - id: app-token
         if: env.CHANGED == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.client-id }}
           private-key: ${{ secrets.RENOVATE_FIXUP_APP_PRIVATE_KEY }}

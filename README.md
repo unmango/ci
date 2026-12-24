@@ -141,7 +141,8 @@ They are read back from `herculesCI`, against the first of its `ciSystems`.
 ## `renovate-fixup.yml`
 
 Refreshes what a Renovate update leaves stale and pushes it back to the Renovate branch, for repos that import `flakeModules.ci` from [UnstoppableMango/nix](https://github.com/UnstoppableMango/nix).
-Call it from its own workflow on pushes to Renovate's branches:
+It takes two workflows, so that no branch can read the App's key.
+The first runs the fixup on pushes to Renovate's branches:
 
 ```yaml
 name: Renovate fixup
@@ -160,6 +161,27 @@ jobs:
   fixup:
     uses: unmango/ci/.github/workflows/renovate-fixup.yml@<sha> # <version>
     permissions:
+      contents: read
+```
+
+The second pushes the result once the first completes, which it finds by `name`:
+
+```yaml
+name: Renovate fixup push
+
+on:
+  workflow_run:
+    workflows: [Renovate fixup]
+    types: [completed]
+    branches: ["renovate/**"]
+
+permissions: {}
+
+jobs:
+  push:
+    uses: unmango/ci/.github/workflows/renovate-fixup-push.yml@<sha> # <version>
+    permissions:
+      actions: read
       checks: read
       contents: read
       pull-requests: write
@@ -168,6 +190,10 @@ jobs:
     secrets:
       RENOVATE_FIXUP_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_FIXUP_APP_PRIVATE_KEY }}
 ```
+
+The key is a secret of the repo's `renovate-fixup` environment, whose only deployment branch is `main`.
+GitHub runs a `workflow_run` workflow from the default branch, so `push` can use the environment and a workflow on any other branch can't.
+Never store the key as a repository or organization secret, which every branch's workflows can read.
 
 - `fixup` runs `nix run .#renovate-fixup`, the steps the repo lists in `perSystem.ci.fixup.steps`, with a read-only token, and uploads what changed as a patch.
 - `push` runs nothing from the branch, and does nothing more when the patch is empty.
@@ -328,7 +354,7 @@ The workflows use the actions through `$/`, so they come from the same commit.
 `ci.yml` calls `nix-ci.yml` both ways and holds the gate to ignoring a spoofed status.
 It also calls `collection-ci.yml`, with this repo's checks standing in for packages, and runs its weekly full build.
 `health.yml` calls `ci-health.yml` for this repo's own issue, and also on PRs, where it writes only the job summary.
-`fixup.yml` calls `renovate-fixup.yml` on this repo's Renovate branches, to rebuild `dist/` when a dependency changes the bundle.
+`fixup.yml` and `fixup-push.yml` call `renovate-fixup.yml` and `renovate-fixup-push.yml` for this repo's Renovate branches, to rebuild `dist/` when a dependency changes the bundle.
 
 ## `unmango-ci`
 

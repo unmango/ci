@@ -1,0 +1,82 @@
+name: Renovate fixup push
+
+on:
+  workflow_call:
+    inputs:
+      client-id:
+        description: Client ID of the renovate-fixup App.
+        type: string
+        required: true
+    secrets:
+      RENOVATE_FIXUP_APP_PRIVATE_KEY:
+        description: Pass it by name; the renovate-fixup environment's secret supplies the value.
+        required: true
+
+permissions: {}
+
+jobs:
+  # Runs no code from the branch.
+  push:
+    # Only a branch in this repository has push runs; a fork PR's run has none.
+    if: github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    # Admits only the default branch, which is what keeps the key from a
+    # workflow edited on another branch.
+    environment:
+      name: renovate-fixup
+      deployment: false
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: write
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # A pattern, since a run that left no artifact is not an error.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: renovate-fixup
+          path: ${{ runner.temp }}/renovate-fixup
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - id: fixup
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ -e renovate-fixup/failed ]; then echo failed=true
+          elif [ -s renovate-fixup/fixup.patch ]; then echo changed=true
+          fi >> "$GITHUB_OUTPUT"
+      - if: steps.fixup.outputs.changed == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - if: steps.fixup.outputs.changed == 'true'
+        run: git apply --index "$RUNNER_TEMP/renovate-fixup/fixup.patch"
+      # Minted once the patch is applied, and only the index is read after.
+      - id: app-token
+        if: steps.fixup.outputs.changed == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.RENOVATE_FIXUP_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      - id: push
+        if: steps.fixup.outputs.changed == 'true'
+        uses: $/.github/actions/renovate-fixup
+        with:
+          step: push
+          token: ${{ steps.app-token.outputs.token }}
+          branch: ${{ env.BRANCH }}
+          sha: ${{ env.SHA }}
+      # Not when the push fails because Renovate moved the branch, which starts
+      # a new run.
+      - if: ${{ always() && (steps.fixup.outputs.failed == 'true' || steps.push.outputs.refused == 'true') }}
+        uses: $/.github/actions/renovate-fixup
+        with:
+          step: label
+          token: ${{ github.token }}
+          branch: ${{ env.BRANCH }}
+          sha: ${{ env.SHA }}

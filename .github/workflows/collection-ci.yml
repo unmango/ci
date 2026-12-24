@@ -38,21 +38,25 @@ jobs:
   build:
     needs: [plan]
     # An eval error fails plan, but what did evaluate still builds.
-    if: ${{ !cancelled() && needs.plan.outputs.matrix != '' && needs.plan.outputs.matrix != '[]' }}
-    name: build (${{ matrix.system }})
+    if: ${{ !cancelled() && needs.plan.outputs.matrix != '' }}
+    name: build (${{ matrix.system || 'nothing changed' }})
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        # An empty matrix would skip the job, so a run that changes nothing
+        # passes one empty build.
+        include: ${{ fromJSON(needs.plan.outputs.matrix != '[]' && needs.plan.outputs.matrix || '[{"runner":"ubuntu-latest"}]') }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.system
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
+      - if: matrix.system
+        uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
         with:
           github_access_token: ${{ github.token }}
           extra_nix_config: |
@@ -60,25 +64,30 @@ jobs:
             max-free = 10737418240
 
       # setup-nix's token would push checks too.
-      - uses: $/.github/actions/nix-build
+      - if: matrix.system
+        uses: $/.github/actions/nix-build
         env:
           CACHIX_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.CACHIX_AUTH_TOKEN || '' }}
         with:
           packages: ${{ toJSON(matrix.packages) }}
           checks: ${{ toJSON(matrix.checks) }}
 
-  renovate-resume:
-    needs: [build]
-    # build is skipped when nothing changed.
-    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    # The caller's required check needs this whole workflow.
-    continue-on-error: true
+  gate:
+    needs: [plan, build]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       checks: read
       contents: read
       pull-requests: write
     steps:
-      - uses: $/.github/actions/renovate-resume
+      - name: Every build passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # The caller's required check needs this whole workflow.
+        continue-on-error: true
+        uses: $/.github/actions/renovate-resume
         with:
           before: ${{ github.event.before }}

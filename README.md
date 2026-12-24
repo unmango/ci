@@ -54,23 +54,27 @@ The calling job grants every permission a job in the workflow asks for, or the r
 | `cachix-packages` | `true` | Push x86_64-linux packages from `main`, not only devShell closures; `false` for infrastructure repos |
 | `aarch64-linux-packages` | `false` | Push aarch64-linux packages from `main`, built on `ubuntu-26.04-arm` |
 | `extra-pull-names` | `""` | Comma-separated Cachix caches every hosted job also reads, such as `nixos-raspberrypi` |
-| `hercules-timeout-minutes` | `60` | How long `gate` waits for Hercules before failing; under 360, where the hosted job stops |
+| `hercules-timeout-minutes` | `60` | How long the `x86_64-linux` job waits for Hercules before failing; under 360, where the hosted job stops |
 
-Every hosted job reads Cachix; only a push to `main` gets the token.
-
-`cachix` runs on a push to `main` of a public repo when `cachix-push` is on, and its failure never fails the call.
-It builds the x86_64-linux packages and each devShell's `inputDerivation`, then pushes their closures to `cachix-cache`, so a pull request substitutes the shell rather than building it.
-A shell doesn't reference its inputs, so pushing the shell alone would miss them.
-With `cachix-packages: false` it pushes devShells only, which keeps machine toplevels out of the cache.
-With `aarch64-linux-packages: true` it also builds the aarch64-linux packages, without devShells, on `ubuntu-26.04-arm` and pushes their closures, whatever `cachix-packages` says, so an infrastructure repo can cache its Pis' toplevels while its x86_64 ones stay out.
-Checks are never pushed, and outputs `flakeModules.ci` excludes are never built; its lists come from x86_64-linux, so an aarch64-linux package x86_64-linux lacks is always built.
-
-`gate` needs every hosted job, then:
+No job in the call is ever skipped, so a passing run shows only green checks.
+`check` runs once per system the inputs turn on, each job named for its system: `x86_64-linux` always, `aarch64-linux` on `ubuntu-26.04-arm`, and `aarch64-darwin` on `macos-latest`.
+`aarch64-linux` and `aarch64-darwin` run `nix flake check`.
+`x86_64-linux`:
 
 - on a branch PR or `main`, waits for `ci/hercules/onPush/default` on the head commit and passes only on a green status created by the Hercules app (24794), ignoring the same context from anyone else;
-- on a fork PR, or with `linux: true`, the hosted `linux` job builds instead and nothing waits for Hercules.
+- on a fork PR, or with `linux: true`, runs `nix flake check` instead and nothing waits for Hercules.
 
-`renovate-resume` runs on a push to `main` once `gate` passes, and its failure never fails the call.
+Every job reads Cachix; on a push to `main` with `cachix-push` on, a job that runs `nix flake check` pushes what it builds, unless it also pushes packages as below.
+
+On a push to `main` of a public repo with `cachix-push` on, the `x86_64-linux` job first builds the packages and each devShell's `inputDerivation`, then pushes their closures to `cachix-cache`, so a pull request substitutes the shell rather than building it.
+A failed push, or Nix failing to install before the Hercules wait, never fails the job, and the push stops after three hours.
+A shell doesn't reference its inputs, so pushing the shell alone would miss them.
+With `cachix-packages: false` it pushes devShells only, which keeps machine toplevels out of the cache.
+With `aarch64-linux-packages: true` the `aarch64-linux` job runs on `main` whatever `aarch64-linux` says, checking only when it's on, and builds the aarch64-linux packages, without devShells, and pushes their closures, whatever `cachix-packages` says, so an infrastructure repo can cache its Pis' toplevels while its x86_64 ones stay out.
+Checks are never pushed this way, and outputs `flakeModules.ci` excludes are never built; its lists come from x86_64-linux, so an aarch64-linux package x86_64-linux lacks is always built.
+
+`gate` passes once every `check` job passes.
+On a push to `main` it then runs `renovate-resume`, whose failure never fails the call.
 When the previous finished `required` run on `main`, skipping cancelled and skipped runs, failed or timed out, it ticks the rebase checkbox on every open `renovate/` PR whose latest `required` run failed and that isn't labelled `renovate:needs-human`.
 
 ## `collection-ci.yml`
@@ -118,6 +122,7 @@ jobs:
 
 `plan` evaluates `checks` and `packages` for each system with `nix-eval-jobs`, at the head and at the base: the PR's base, or the commit `main` pointed at before the push.
 `build` runs once per system with an output whose `.drv` path differs, so a `flake.lock` bump rebuilds everything and a docs edit builds nothing, and `required` passes.
+With nothing to build, one empty `build (nothing changed)` passes in place of a skipped job.
 A check whose source is the whole tree, such as treefmt's, is the exception: any edit rebuilds it.
 An aggregate like a `linkFarm` of every package changes with any package, so building it realises the whole set; put it on the exclude list.
 A head output that fails to evaluate fails `plan` unless it failed the same way on the base; what did evaluate still builds.
@@ -131,7 +136,7 @@ Every job reads Cachix `unstoppablemango`; on `main`, outside PRs, what a packag
 Where the repo imports `flakeModules.ci` from [UnstoppableMango/nix](https://github.com/UnstoppableMango/nix), its exclude lists are never built and its nightly lists only in a full build.
 They are read back from `herculesCI`, against the first of its `ciSystems`.
 
-`renovate-resume` runs on a push to `main` once every build passed, as in `nix-ci.yml`.
+`gate` passes once `plan` and every build pass, then on a push to `main` runs `renovate-resume`, as in `nix-ci.yml`.
 
 ## `renovate-fixup.yml`
 
@@ -165,15 +170,15 @@ jobs:
 ```
 
 - `fixup` runs `nix run .#renovate-fixup`, the steps the repo lists in `perSystem.ci.fixup.steps`, with a read-only token, and uploads what changed as a patch.
-- `push` runs only when the patch isn't empty and runs nothing from the branch.
-  It applies the patch, then mints a token for the `renovate-fixup` App, limited to `contents: write` on this repo, and commits the staged blobs through `createCommitOnBranch`, so the commit is signed.
+- `push` runs nothing from the branch, and does nothing more when the patch is empty.
+  Otherwise it applies the patch, then mints a token for the `renovate-fixup` App, limited to `contents: write` on this repo, and commits the staged blobs through `createCommitOnBranch`, so the commit is signed.
   It refuses symlinks, submodules and anything under `.github/workflows/`, since a symlink's read would leave the tree and the App can't write workflows.
   GitHub refuses the commit if the branch moved since the fixup ran; Renovate's newer push starts a new run.
-- `label` adds `renovate:needs-human` to the branch's PR with `GITHUB_TOKEN` when `nix run .#renovate-fixup` failed or `push` refused the patch, unless the last finished `required` run on the default branch failed.
+- `push` then adds `renovate:needs-human` to the branch's PR with `GITHUB_TOKEN` when `nix run .#renovate-fixup` failed or it refused the patch, unless the last finished `required` run on the default branch failed.
   Then `renovate-resume` brings the PR back once `main` is green.
   A failure before the fixup step, such as installing Nix, labels nothing, since a labelled PR never retries.
 
-Pushes by the App itself, `unmango-renovate-fixup[bot]` unless `app-slug` says otherwise, are skipped, so a fixup never triggers another.
+On pushes by the App itself, `unmango-renovate-fixup[bot]` unless `app-slug` says otherwise, both jobs pass without doing anything, so a fixup never triggers another.
 Its push does trigger the repo's other workflows, which a `GITHUB_TOKEN` push wouldn't.
 `createCommitOnBranch` takes no file mode, so a fixup can't make a file executable.
 `fixup` gets the read-only `GITHUB_TOKEN`, for fetching flake inputs from GitHub.

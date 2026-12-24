@@ -54,7 +54,7 @@ jobs:
 
   # Two fake packages; a dry run writes nothing.
   package-updates:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'schedule'
     uses: ./.github/workflows/package-updates.yml
     permissions:
       contents: read
@@ -103,9 +103,9 @@ jobs:
           echo "outcome=$OUTCOME verdict=$VERDICT ignored=$IGNORED"
           [ "$OUTCOME" = failure ] && [ "$VERDICT" = timeout ] && [ "$IGNORED" -ge 1 ]
 
-  # The action's real run is on main; this reads every input on a PR.
+  # With no previous commit it ticks nothing; the real run is in nix on main.
   renovate-resume:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       checks: read
@@ -124,9 +124,9 @@ jobs:
           TICKED: ${{ steps.resume.outputs.ticked }}
         run: '[ "$TICKED" = "[]" ]'
 
-  # Reads every input of both steps on a PR without writing anything.
+  # Reads every input of both steps without writing anything.
   renovate-fixup:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       checks: read
@@ -154,9 +154,9 @@ jobs:
           PR: ${{ steps.label.outputs.pr }}
         run: '[ -z "$OID" ] && [ -z "$PR" ]'
 
-  # Builds this repo's outputs on a PR; with no token, nothing is pushed.
+  # Builds this repo's outputs; with no token, nothing is pushed.
   cachix-push:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -169,9 +169,9 @@ jobs:
           github_access_token: ${{ github.token }}
       - uses: ./.github/actions/cachix-push
 
-  # Searches and renders the table on a PR, writing only the job summary.
+  # Searches and renders the table, writing only the job summary.
   health-aggregate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read

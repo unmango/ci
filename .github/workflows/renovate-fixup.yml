@@ -20,23 +20,31 @@ permissions: {}
 jobs:
   # Runs the branch's code, so it holds no token that can write.
   fixup:
-    if: ${{ !github.event.deleted && github.actor != format('{0}[bot]', inputs.app-slug) }}
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # A fixup never triggers another. The steps check it rather than the job,
+    # which would show as skipped.
+    env:
+      RUN: ${{ github.actor != format('{0}[bot]', inputs.app-slug) }}
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
       failed: ${{ steps.fixup.outcome == 'failure' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
+      - if: env.RUN == 'true'
+        uses: unmango/actions/setup-nix@e8bbcbd12a2c521c5cb36957c00a7a8f4fe2e766 # v2.0.0
         with:
           github_access_token: ${{ github.token }}
       - id: fixup
+        if: env.RUN == 'true'
         run: nix run .#renovate-fixup
       - id: diff
+        if: env.RUN == 'true'
         run: |
           git add --all
           git diff --cached --binary > "$RUNNER_TEMP/fixup.patch"
@@ -48,26 +56,33 @@ jobs:
           path: ${{ runner.temp }}/fixup.patch
           retention-days: 1
 
-  # Runs no code from the branch.
+  # Runs no code from the branch. The steps check what fixup left rather than
+  # the job, which would show as skipped.
   push:
     needs: [fixup]
-    if: needs.fixup.outputs.changed == 'true'
+    if: ${{ !cancelled() && needs.fixup.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
+      checks: read
       contents: read
-    outputs:
-      refused: ${{ steps.push.outputs.refused }}
+      pull-requests: write
+    env:
+      CHANGED: ${{ needs.fixup.outputs.changed == 'true' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.CHANGED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: env.CHANGED == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: renovate-fixup
           path: ${{ runner.temp }}
-      - run: git apply --index "$RUNNER_TEMP/fixup.patch"
+      - if: env.CHANGED == 'true'
+        run: git apply --index "$RUNNER_TEMP/fixup.patch"
       # Minted once the patch is applied, and only the index is read after.
       - id: app-token
+        if: env.CHANGED == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.client-id }}
@@ -75,23 +90,15 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
       - id: push
+        if: env.CHANGED == 'true'
         uses: $/.github/actions/renovate-fixup
         with:
           step: push
           token: ${{ steps.app-token.outputs.token }}
-
-  # Not on a setup failure, since a labelled PR never retries, nor when the
-  # push fails because Renovate moved the branch, which starts a new run.
-  label:
-    needs: [fixup, push]
-    if: always() && (needs.fixup.outputs.failed == 'true' || needs.push.outputs.refused == 'true')
-    runs-on: ubuntu-latest
-    permissions:
-      checks: read
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: $/.github/actions/renovate-fixup
+      # Not on a setup failure, since a labelled PR never retries, nor when the
+      # push fails because Renovate moved the branch, which starts a new run.
+      - if: ${{ always() && (needs.fixup.outputs.failed == 'true' || steps.push.outputs.refused == 'true') }}
+        uses: $/.github/actions/renovate-fixup
         with:
           step: label
           token: ${{ github.token }}
